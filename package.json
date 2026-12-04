@@ -1,22 +1,17 @@
 {
   "name": "gm-planta",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "GM_PLANTA \u2014 Plataforma Inteligente de Monitoreo Industrial",
+  "description": "GM_PLANTA — Plataforma Inteligente de Monitoreo Industrial (ESP8266 → Firebase, plan gratuito)",
   "scripts": {
-    "install:all": "npm install && npm --prefix functions install && npm --prefix frontend install",
-    "build": "npm --prefix functions run build && npm --prefix frontend run build",
-    "test": "npm --prefix functions test && npm --prefix frontend test",
-    "typecheck": "npm --prefix functions run typecheck && npm --prefix frontend run typecheck",
+    "install:all": "npm --prefix tools install && npm --prefix frontend install",
+    "build": "npm --prefix frontend run build",
+    "test": "npm --prefix tools test && npm --prefix frontend test",
+    "test:rules": "npm --prefix tools run test:rules",
+    "typecheck": "npm --prefix tools run typecheck && npm --prefix frontend run typecheck",
     "dev:demo": "npm --prefix frontend run dev:demo",
-    "emulators": "npm --prefix functions run build && firebase emulators:start --config firebase.blaze.json",
-    "seed": "tsx scripts/seed.ts",
-    "deploy": "firebase deploy --only hosting,firestore",
-    "deploy:blaze": "firebase deploy --config firebase.blaze.json --only hosting,functions,firestore"
-  },
-  "devDependencies": {
-    "firebase-admin": "^13.4.0",
-    "tsx": "^4.20.0",
-    "typescript": "~5.9.2"
+    "emulators": "firebase emulators:start --project demo-gm-planta",
+    "seed": "npm --prefix tools run seed --",
+    "deploy": "firebase deploy --only hosting,firestore"
   }
 }

@@ -37,7 +37,7 @@ export function NoPermissionState() {
 export function NotConfiguredState({ children }: { children?: ReactNode }) {
   return (
     <Shell icon={<Settings2 className="size-5" />} title="Dispositivo no configurado">
-      {children ?? 'Este dispositivo está pendiente de vinculación con su identificador real de ThingsBoard.'}
+      {children ?? 'Este dispositivo aún no tiene token. Un administrador debe generarlo en Administración → Dispositivos.'}
     </Shell>
   );
 }

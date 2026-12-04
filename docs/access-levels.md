@@ -1,6 +1,6 @@
 # Usuarios y acceso por niveles
 
-GM_PLANTA usa **niveles jerárquicos**. La definición única está en [`functions/src/shared/roles.ts`](../functions/src/shared/roles.ts) y la usan tanto el backend (cada endpoint) como el frontend (menú, rutas y botones).
+GM_PLANTA usa **niveles jerárquicos**. La definición está en [`shared/roles.ts`](../shared/roles.ts) (menús, rutas y botones del frontend) y se **aplica de verdad** en las reglas de Firestore ([`firestore.rules`](../firestore.rules)), que validan cada lectura y escritura. Los niveles numéricos de ambos archivos deben coincidir.
 
 ## Niveles
 
@@ -22,7 +22,7 @@ GM_PLANTA usa **niveles jerárquicos**. La definición única está en [`functio
 | Configurar reglas de alerta | ✔ | ✔ | — | — |
 | Ver / gestionar usuarios y niveles | ✔ | ✔ (solo inferiores) | — | — |
 | Ver auditoría | ✔ | ✔ | — | — |
-| Gestionar instalaciones, dispositivos, clientes, integración ThingsBoard | ✔ | — | — | — |
+| Gestionar instalaciones, dispositivos, clientes, tokens de dispositivos | ✔ | — | — | — |
 
 El módulo **Administración → Niveles de acceso** muestra esta matriz generada desde el código.
 
@@ -34,7 +34,7 @@ El módulo **Administración → Niveles de acceso** muestra esta matriz generad
 4. Solo un Superadministrador crea o concede el nivel Superadministrador.
 5. Un usuario puede pertenecer a **varias organizaciones** con niveles distintos (`memberships`).
 6. Una membresía puede limitarse a **instalaciones específicas** (`installationIds`); `null` = todas.
-7. Desactivar un usuario lo deshabilita en Firebase Auth y **revoca sus sesiones**; el backend lo rechaza en la siguiente solicitud.
+7. Desactivar un usuario (o su membresía) le quita el acceso de inmediato: las reglas de Firestore rechazan cualquier lectura desde ese momento.
 8. Toda acción queda en `auditLogs`.
 
 ## Control de acceso aplicado en tres capas
@@ -47,10 +47,10 @@ El módulo **Administración → Niveles de acceso** muestra esta matriz generad
 
 ## Alta de usuarios
 
-Desde **Administración → Usuarios → Nuevo usuario** (correo, nombre, organización, nivel, instalaciones). El backend crea la cuenta en Firebase Auth y devuelve un **enlace para definir la contraseña** que el administrador comparte de forma segura (mientras no haya proveedor de correo configurado, no se envía automáticamente).
+Desde **Administración → Usuarios → Nuevo usuario** (correo, nombre, organización, nivel, instalaciones). La plataforma crea la cuenta en Firebase Auth y Firebase **envía un correo** al usuario para que defina su contraseña.
 
 El primer Superadministrador se crea con el seed: `npm run seed -- --project <id> --superadmin-email <correo>`.
 
 ## Agregar un nivel nuevo
 
-Añadirlo a `ROLES` y `ROLE_DEFINITIONS` en `roles.ts` con su `level` y lista de permisos. Menú, rutas, matriz y API lo respetan automáticamente. Agregar pruebas en `functions/test/shared.test.ts`.
+Añadirlo a `ROLES` y `ROLE_DEFINITIONS` en `roles.ts` con su `level` y lista de permisos. Menú, rutas y matriz lo respetan automáticamente; agregue también su nivel en la función `level()` de `firestore.rules` y pruebas en `tools/test/emulator/rules.test.ts`.

@@ -23,12 +23,12 @@ describe('Visualización de fechas', () => {
 
 describe('Indicadores de estado', () => {
   it.each([
-    ['RECIENTE', 'Datos recientes'],
-    ['ATRASADO', 'Datos atrasados'],
+    ['RECIENTE', 'En línea'],
+    ['ATRASADO', 'Sin conexión reciente'],
     ['SIN_MEDICIONES', 'Sin mediciones'],
     ['ERROR_CONSULTA', 'Error de consulta'],
     ['DESCONOCIDO', 'Estado desconocido'],
-    ['NO_CONFIGURADO', 'No configurado'],
+    ['NO_CONFIGURADO', 'Sin credencial'],
   ] as const)('%s', (status, label) => {
     render(<FreshnessBadge status={status} />);
     expect(screen.getByText(label)).toBeInTheDocument();

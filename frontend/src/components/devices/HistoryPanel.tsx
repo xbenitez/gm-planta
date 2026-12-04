@@ -31,7 +31,7 @@ export function HistoryPanel({ device }: { device: DeviceWithSensors }) {
   }, [device.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const effectiveRange = useMemo(() => (range.preset === 'custom' ? range : presetRange(range.preset)), [range, signal]); // eslint-disable-line react-hooks/exhaustive-deps
-  const linked = !!device.thingsboardDeviceId;
+  const linked = !!device.credentialId;
   const h = useAsync(() => api.getHistory(device.id, { keys: selected, ...effectiveRange }), [api, device.id, selected.join(','), effectiveRange.startTs, effectiveRange.endTs], {
     enabled: linked && selected.length > 0,
   });

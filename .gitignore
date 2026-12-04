@@ -10,6 +10,7 @@ coverage/
 .env.*
 !.env.example
 !frontend/.env.demo
+!frontend/.env.production
 *.local
 .runtimeconfig.json
 service-account*.json
@@ -29,3 +30,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# Firmware: credenciales Wi-Fi y token del dispositivo (NUNCA subir)
+firmware/**/secrets.h

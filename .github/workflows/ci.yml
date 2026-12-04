@@ -15,11 +15,17 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            functions/package-lock.json
+            tools/package-lock.json
             frontend/package-lock.json
-      - run: npm ci --prefix functions
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci --prefix tools
       - run: npm ci --prefix frontend
-      - run: npm --prefix functions run typecheck
-      - run: npm --prefix functions test
+      - run: npm --prefix tools run typecheck
+      - run: npm --prefix tools test
+      - name: Reglas de seguridad y protocolo del firmware (emuladores)
+        run: npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-gm-planta 'npm --prefix tools exec vitest run test/emulator'
       - run: npm --prefix frontend run typecheck
       - run: npm --prefix frontend test

@@ -1,18 +1,194 @@
 rules_version = '2';
 
-// GM_PLANTA — Reglas de seguridad de Firestore.
+// GM_PLANTA — reglas de seguridad de Firestore (plan gratuito, sin servidor).
 //
-// Todo el acceso a datos pasa por el backend (Cloud Functions + Admin SDK),
-// que verifica el ID token y aplica autorización por organización,
-// instalación, dispositivo y nivel en CADA solicitud.
-//
-// Por eso el cliente web NO tiene acceso directo a ninguna colección:
-// configuración interna, membresías, reglas de alerta y auditoría no pueden
-// consultarse indiscriminadamente desde el navegador.
+// Estas reglas SON la autorización de la plataforma: cada lectura y escritura del
+// navegador o de un dispositivo se valida aquí. Niveles (deben coincidir con shared/roles.ts):
+//   SUPERADMIN 100 (global) · ADMIN_CLIENTE 50 · OPERADOR 30 · VISUALIZADOR 10
+// Un usuario solo ve organizaciones/instalaciones donde tiene membresía activa, y solo
+// asigna niveles estrictamente inferiores al suyo. Los dispositivos solo pueden añadir
+// lecturas a su propio documento con la credencial generada por la plataforma.
+// Las tareas programadas (GitHub Actions) usan el Admin SDK y no pasan por estas reglas.
+
 service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+  match /databases/{db}/documents {
+
+    // ---------------- Identidad y niveles ----------------
+
+    function signedIn() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(db)/documents/users/$(uid); }
+    function memPath(org) { return /databases/$(db)/documents/memberships/$(org + '_' + request.auth.uid); }
+    function activeUser() { return signedIn() && exists(userPath(request.auth.uid)) && get(userPath(request.auth.uid)).data.active == true; }
+    function isSuper() { return activeUser() && get(userPath(request.auth.uid)).data.globalRole == 'SUPERADMIN'; }
+    function hasMem(org) { return activeUser() && exists(memPath(org)) && get(memPath(org)).data.active == true; }
+    function level(role) {
+      return role == 'SUPERADMIN' ? 100 : role == 'ADMIN_CLIENTE' ? 50 : role == 'OPERADOR' ? 30 : role == 'VISUALIZADOR' ? 10 : 0;
     }
+    function orgLevel(org) { return isSuper() ? 100 : (hasMem(org) ? level(get(memPath(org)).data.role) : 0); }
+    function instAllowed(org, inst) {
+      return isSuper() || (hasMem(org) && (get(memPath(org)).data.installationIds == null || inst in get(memPath(org)).data.installationIds));
+    }
+    function canView(org, inst) { return orgLevel(org) >= 10 && instAllowed(org, inst); }
+    function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // ---------------- Usuarios y membresías ----------------
+
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isSuper();
+      // Alta por un administrador (el usuario recibe un correo para definir su contraseña).
+      allow create: if isSuper()
+        || (activeUser()
+            && request.resource.data.globalRole == null
+            && request.resource.data.active == true
+            && request.resource.data.createdInOrg is string
+            && orgLevel(request.resource.data.createdInOrg) >= 50);
+      allow update: if isSuper()
+        || (signedIn() && request.auth.uid == uid && activeUser() && onlyChanged(['displayName']));
+      allow delete: if isSuper();
+    }
+
+    match /memberships/{id} {
+      allow read: if (signedIn() && resource.data.userId == request.auth.uid)
+        || orgLevel(resource.data.organizationId) >= 50;
+      allow create: if id == request.resource.data.organizationId + '_' + request.resource.data.userId
+        && validMembership(request.resource.data)
+        && canManage(request.resource.data);
+      allow update: if id == request.resource.data.organizationId + '_' + request.resource.data.userId
+        && request.resource.data.organizationId == resource.data.organizationId
+        && request.resource.data.userId == resource.data.userId
+        && validMembership(request.resource.data)
+        && canManage(resource.data) && canManage(request.resource.data);
+      allow delete: if canManage(resource.data);
+
+      function validMembership(m) {
+        return m.role in ['ADMIN_CLIENTE', 'OPERADOR', 'VISUALIZADOR']
+          && m.active is bool
+          && (m.installationIds == null || m.installationIds is list);
+      }
+      // Solo niveles estrictamente inferiores; nadie modifica su propia membresía (salvo superadmin).
+      function canManage(m) {
+        return isSuper()
+          || (orgLevel(m.organizationId) >= 50
+              && level(m.role) < orgLevel(m.organizationId)
+              && m.userId != request.auth.uid);
+      }
+    }
+
+    // ---------------- Clientes e instalaciones ----------------
+
+    match /organizations/{org} {
+      allow read: if orgLevel(org) >= 10;
+      allow write: if isSuper();
+    }
+
+    match /installations/{inst} {
+      allow read: if canView(resource.data.organizationId, inst);
+      allow write: if isSuper();
+    }
+
+    // ---------------- Dispositivos y telemetría ----------------
+
+    match /devices/{deviceId} {
+      allow read: if canView(resource.data.organizationId, resource.data.installationId);
+      allow create, delete: if isSuper();
+      allow update: if isSuper() || deviceSelfUpdate();
+
+      function isThisDevice() {
+        return signedIn()
+          && get(/databases/$(db)/documents/devices/$(deviceId)).data.authUid == request.auth.uid
+          && get(/databases/$(db)/documents/devices/$(deviceId)).data.status != 'INACTIVO';
+      }
+
+      // El dispositivo solo actualiza sus últimos valores, su hora de conexión y sus atributos.
+      function deviceSelfUpdate() {
+        return signedIn()
+          && resource.data.authUid == request.auth.uid
+          && resource.data.status != 'INACTIVO'
+          && onlyChanged(['latest', 'lastSeenAt', 'attributes'])
+          && request.resource.data.lastSeenAt == request.time
+          && validReading(request.resource.data.latest.ts, request.resource.data.latest.values)
+          && request.resource.data.attributes is map
+          && request.resource.data.attributes.size() <= 20;
+      }
+
+      function validReading(ts, values) {
+        return ts is int
+          && ts > request.time.toMillis() - 3 * 86400000
+          && ts < request.time.toMillis() + 600000
+          && values is map
+          && values.size() >= 1
+          && values.size() <= 40;
+      }
+
+      match /days/{day} {
+        allow read: if canView(
+          get(/databases/$(db)/documents/devices/$(deviceId)).data.organizationId,
+          get(/databases/$(db)/documents/devices/$(deviceId)).data.installationId);
+
+        // Primera lectura del día.
+        allow create: if isThisDevice()
+          && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.keys().hasOnly(['readings'])
+          && request.resource.data.readings.size() == 1
+          && validEntry(request.resource.data.readings[0]);
+
+        // Lecturas siguientes: solo se añade al final (o se repite un envío ya guardado).
+        allow update: if isThisDevice()
+          && onlyChanged(['readings'])
+          && request.resource.data.readings.size() <= 2000
+          && (request.resource.data.readings == resource.data.readings
+              || (request.resource.data.readings.size() == resource.data.readings.size() + 1
+                  && request.resource.data.readings[0:resource.data.readings.size()] == resource.data.readings
+                  && validEntry(request.resource.data.readings[resource.data.readings.size()])));
+
+        allow delete: if isSuper();
+
+        function validEntry(r) {
+          return r is map && r.keys().hasOnly(['ts', 'v']) && validReading(r.ts, r.v);
+        }
+      }
+    }
+
+    // ---------------- Alertas ----------------
+
+    match /alertRules/{id} {
+      allow read: if orgLevel(resource.data.organizationId) >= 10;
+      allow create: if orgLevel(request.resource.data.organizationId) >= 50
+        && get(/databases/$(db)/documents/devices/$(request.resource.data.deviceId)).data.organizationId == request.resource.data.organizationId;
+      allow update: if orgLevel(resource.data.organizationId) >= 50
+        && request.resource.data.organizationId == resource.data.organizationId
+        && request.resource.data.deviceId == resource.data.deviceId;
+      allow delete: if orgLevel(resource.data.organizationId) >= 50;
+    }
+
+    // Los eventos los crea y cierra la tarea programada; los usuarios solo los confirman.
+    match /alertEvents/{id} {
+      allow read: if canView(resource.data.organizationId, resource.data.installationId);
+      allow update: if orgLevel(resource.data.organizationId) >= 30
+        && instAllowed(resource.data.organizationId, resource.data.installationId)
+        && onlyChanged(['status', 'acknowledgedAt', 'acknowledgedBy'])
+        && resource.data.status == 'ABIERTA'
+        && request.resource.data.status == 'CONFIRMADA'
+        && request.resource.data.acknowledgedBy == request.auth.uid;
+    }
+
+    // ---------------- Reportes y auditoría ----------------
+
+    match /reports/{id} {
+      allow read: if canView(resource.data.organizationId, resource.data.installationId);
+      allow create: if orgLevel(request.resource.data.organizationId) >= 30
+        && instAllowed(request.resource.data.organizationId, request.resource.data.installationId)
+        && request.resource.data.generatedBy == request.auth.uid;
+    }
+
+    match /auditLogs/{id} {
+      allow read: if isSuper()
+        || (resource.data.organizationId != null && orgLevel(resource.data.organizationId) >= 50);
+      allow create: if activeUser()
+        && request.resource.data.actorId == request.auth.uid
+        && (request.resource.data.organizationId == null || orgLevel(request.resource.data.organizationId) >= 10);
+    }
+
+    // Todo lo demás queda denegado.
   }
 }

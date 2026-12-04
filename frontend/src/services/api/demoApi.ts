@@ -2,7 +2,7 @@
  * Cliente DEMO: implementa el mismo contrato que el cliente LIVE, pero con
  * datos SIMULADOS en memoria del navegador. Aplica las mismas reglas de
  * niveles (roles.ts) para que la demostración refleje el control de acceso.
- * No se conecta a Firebase ni a ThingsBoard.
+ * No se conecta a Firebase.
  */
 import { ROLE_DEFINITIONS, PERMISSION_LABELS, assignableRoles, canAssignRole, roleHasPermission, type Permission, type Role } from '@shared/roles';
 import { computeFreshness, computeStats, chooseAggregation, toCsv } from '@shared/telemetry';
@@ -11,6 +11,7 @@ import type {
   MeResponse, Organization, ReportRecord, Sensor, TelemetryPoint,
 } from '@shared/types';
 import { ApiError, type GmApi } from './types';
+import { generateDeviceToken, isValidDeviceId } from '@shared/ingest';
 import { DEMO_DEVICES, DEMO_INSTALLATIONS, DEMO_ORG, DEMO_SENSORS, demoAlertEvents, demoAlertRules, demoSeries } from './demoData';
 
 const delay = (ms = 180) => new Promise((r) => setTimeout(r, ms));
@@ -35,7 +36,7 @@ interface DemoState {
 function initialState(): DemoState {
   const now = Date.now();
   const t = Date.UTC(2026, 0, 1);
-  const m = (uid: string, role: Role): Membership => ({ id: `${DEMO_ORG.id}_${uid}`, userId: uid, organizationId: DEMO_ORG.id, role, installationIds: null, active: true, createdAt: t });
+  const m = (uid: string, role: Role): Membership => ({ id: `${DEMO_ORG.id}_${uid}`, userId: uid, organizationId: DEMO_ORG.id, role, installationIds: null, active: true, email: '', displayName: '', createdAt: t });
   return {
     organizations: [DEMO_ORG],
     installations: [...DEMO_INSTALLATIONS],
@@ -83,7 +84,7 @@ export function createDemoApi(getRole: () => Role | null): GmApi {
     if (!d) throw new ApiError(404, 'NO_ENCONTRADO', 'Dispositivo no encontrado.');
     return withSensors(d);
   };
-  const isDemoLinked = (d: Device) => !!d.thingsboardDeviceId;
+  const isDemoLinked = (d: Device) => !!d.credentialId;
 
   const overview = (d: DeviceWithSensors): DeviceOverview => {
     const now = Date.now();
@@ -100,7 +101,7 @@ export function createDemoApi(getRole: () => Role | null): GmApi {
     const ts = latest.map((l) => l.ts).filter((x): x is number => x !== null);
     const lastTs = ts.length ? Math.max(...ts) : null;
     return {
-      device: d,
+      device: { ...d, lastSeenAt: lastTs },
       latest,
       lastTs,
       freshness: computeFreshness({ linked, lastTs, expectedIntervalMinutes: d.expectedReportIntervalMinutes, staleFactor: d.staleFactor, now }),
@@ -110,7 +111,7 @@ export function createDemoApi(getRole: () => Role | null): GmApi {
 
   const history = (id: string, p: { keys: string[]; startTs: number; endTs: number; agg?: string }): HistoryResponse => {
     const d = device(id);
-    if (!isDemoLinked(d)) throw new ApiError(409, 'DISPOSITIVO_NO_CONFIGURADO', 'El dispositivo aún no está vinculado con su identificador de ThingsBoard.');
+    if (!isDemoLinked(d)) throw new ApiError(409, 'DISPOSITIVO_NO_CONFIGURADO', 'El dispositivo aún no tiene credencial.');
     const now = Date.now();
     const { agg, interval } = p.agg === 'NONE' ? { agg: 'NONE' as const, interval: null } : chooseAggregation(p.startTs, p.endTs);
     const series: Record<string, TelemetryPoint[]> = {};
@@ -311,7 +312,9 @@ export function createDemoApi(getRole: () => Role | null): GmApi {
       need('devices:manage');
       const now = Date.now();
       const { sensors, ...rest } = p;
-      const d: Device = { ...rest, id: nid('dev'), status: rest.thingsboardDeviceId ? 'VINCULADO' : 'PENDIENTE_VINCULACION', createdAt: now, updatedAt: now };
+      if (!isValidDeviceId(rest.id)) throw new ApiError(400, 'ID_INVALIDO', 'El ID debe tener 3–40 caracteres: minúsculas, números y guiones.');
+      if (st.devices.some((x) => x.id === rest.id)) throw new ApiError(409, 'ID_EXISTENTE', 'Ya existe un dispositivo con ese ID.');
+      const d: Device = { ...rest, credentialId: null, authUid: null, status: 'PENDIENTE_VINCULACION', lastSeenAt: null, attributes: {}, createdAt: now, updatedAt: now };
       st.devices.push(d);
       sensors.forEach((s, i) => st.sensors.push({ ...s, id: nid('sen'), deviceId: d.id, organizationId: d.organizationId, order: i }));
       audit('DISPOSITIVO_CREADO', d.id, { name: d.name });
@@ -323,7 +326,6 @@ export function createDemoApi(getRole: () => Role | null): GmApi {
       if (!d) throw new ApiError(404, 'NO_ENCONTRADO', 'Dispositivo no encontrado.');
       const { sensors, ...rest } = p;
       Object.assign(d, rest, { updatedAt: Date.now() });
-      if (rest.thingsboardDeviceId !== undefined) d.status = rest.thingsboardDeviceId ? 'VINCULADO' : 'PENDIENTE_VINCULACION';
       if (sensors) {
         st.sensors = st.sensors.filter((s) => s.deviceId !== id);
         sensors.forEach((s, i) => st.sensors.push({ ...s, id: nid('sen'), deviceId: id, organizationId: d.organizationId, order: i }));
@@ -331,9 +333,22 @@ export function createDemoApi(getRole: () => Role | null): GmApi {
       audit('DISPOSITIVO_ACTUALIZADO', id, { fields: Object.keys(p) });
       return withSensors(d);
     },
-    async discoverKeys() {
+    async issueDeviceCredential(id) {
       need('devices:manage');
-      throw new ApiError(503, 'INTEGRACION_NO_CONFIGURADA', 'En modo demostración no hay conexión con ThingsBoard. Use el modo LIVE para descubrir claves reales.');
+      const d = st.devices.find((x) => x.id === id);
+      if (!d) throw new ApiError(404, 'NO_ENCONTRADO', 'Dispositivo no encontrado.');
+      const t = generateDeviceToken((n) => crypto.getRandomValues(new Uint8Array(n)));
+      Object.assign(d, { credentialId: t.credentialId, status: 'VINCULADO', updatedAt: Date.now() });
+      audit('CREDENCIAL_GENERADA', id);
+      return { deviceId: id, credentialId: t.credentialId, token: t.token, firebaseApiKey: 'DEMO-SIN-FIREBASE', firebaseProjectId: 'demo' };
+    },
+    async revokeDeviceCredential(id) {
+      need('devices:manage');
+      const d = st.devices.find((x) => x.id === id);
+      if (!d) throw new ApiError(404, 'NO_ENCONTRADO', 'Dispositivo no encontrado.');
+      Object.assign(d, { credentialId: null, authUid: null, status: 'PENDIENTE_VINCULACION', updatedAt: Date.now() });
+      audit('CREDENCIAL_REVOCADA', id);
+      return withSensors(d);
     },
     async listUsers() {
       need('users:view');
@@ -347,7 +362,7 @@ export function createDemoApi(getRole: () => Role | null): GmApi {
       const u = { uid: nid('user'), email: p.email.toLowerCase(), displayName: p.displayName, active: true, globalRole: p.role === 'SUPERADMIN' ? ('SUPERADMIN' as const) : null };
       st.users.push(u);
       if (p.role !== 'SUPERADMIN')
-        st.memberships.push({ id: `${p.organizationId}_${u.uid}`, userId: u.uid, organizationId: p.organizationId, role: p.role, installationIds: p.installationIds, active: true, createdAt: Date.now() });
+        st.memberships.push({ id: `${p.organizationId}_${u.uid}`, userId: u.uid, organizationId: p.organizationId, role: p.role, installationIds: p.installationIds, active: true, email: u.email, displayName: u.displayName, createdAt: Date.now() });
       audit('USUARIO_CREADO', u.uid, { email: u.email, role: p.role });
       return { user: managed(u), passwordSetupLink: null };
     },
@@ -369,7 +384,8 @@ export function createDemoApi(getRole: () => Role | null): GmApi {
       if (!canAssignRole(role(), p.role)) throw new ApiError(403, 'SIN_PERMISOS', 'No puede asignar un nivel igual o superior al suyo.');
       const existing = st.memberships.find((m) => m.userId === targetUid && m.organizationId === organizationId);
       if (existing && !canAssignRole(role(), existing.role)) throw new ApiError(403, 'SIN_PERMISOS', 'No puede modificar a un usuario de nivel igual o superior.');
-      const m: Membership = { id: `${organizationId}_${targetUid}`, userId: targetUid, organizationId, ...p, createdAt: existing?.createdAt ?? Date.now() };
+      const tu = st.users.find((x) => x.uid === targetUid);
+      const m: Membership = { id: `${organizationId}_${targetUid}`, userId: targetUid, organizationId, ...p, email: tu?.email ?? '', displayName: tu?.displayName ?? '', createdAt: existing?.createdAt ?? Date.now() };
       st.memberships = [...st.memberships.filter((x) => x !== existing), m];
       audit(existing ? 'NIVEL_ACTUALIZADO' : 'MEMBRESIA_CREADA', targetUid, { before: existing?.role ?? null, after: p.role });
       return m;

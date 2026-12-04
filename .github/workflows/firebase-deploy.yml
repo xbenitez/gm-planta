@@ -1,6 +1,5 @@
-# Despliega la plataforma REAL (modo LIVE) en Firebase Hosting + Firestore (plan gratuito Spark).
-# La API corre en Render (VITE_API_BASE_URL). Con plan Blaze, defina la variable FIREBASE_PLAN=blaze
-# para desplegar también Cloud Functions con firebase.blaze.json.
+# Despliega la plataforma REAL (modo LIVE) en Firebase Hosting y publica las reglas e índices
+# de Firestore (plan gratuito Spark: no usa Cloud Functions).
 # Se activa solo cuando existen la variable FIREBASE_PROJECT_ID y el secreto FIREBASE_SERVICE_ACCOUNT
 # (ver docs/deployment.md → "Despliegue automático desde GitHub").
 name: Desplegar en Firebase
@@ -16,8 +15,11 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
     runs-on: ubuntu-latest
+    env:
+      # Solo despliega si existe el secreto FIREBASE_SERVICE_ACCOUNT (Settings → Secrets → Actions).
+      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+      PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'gmplanta' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,34 +27,23 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            functions/package-lock.json
+            tools/package-lock.json
             frontend/package-lock.json
-      - run: npm ci --prefix functions
+      - run: npm ci --prefix tools
       - run: npm ci --prefix frontend
-      - run: npm --prefix functions test
-      - name: Configuración pública del frontend (modo LIVE)
-        run: |
-          cat > frontend/.env.production.local <<EOF2
-          VITE_APP_MODE=live
-          VITE_FIREBASE_API_KEY=${{ vars.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN=${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_APP_ID=${{ vars.VITE_FIREBASE_APP_ID }}
-          VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
-          EOF2
-      - name: Configuración no sensible del backend
-        run: cp functions/.env.example functions/.env
+      - run: npm --prefix tools test
+      - run: npm --prefix frontend test
+      - name: Aviso
+        if: env.HAS_SA != 'true'
+        run: echo "::notice::Falta el secreto FIREBASE_SERVICE_ACCOUNT; no se despliega en Firebase (ver docs/deployment.md)."
       - name: Credenciales de despliegue
+        if: env.HAS_SA == 'true'
         env:
           SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
-      - name: Desplegar
-        run: |
-          if [ "${{ vars.FIREBASE_PLAN }}" = "blaze" ]; then
-            npx --yes firebase-tools@14 deploy --config firebase.blaze.json --only hosting,functions,firestore --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive --force
-          else
-            npx --yes firebase-tools@14 deploy --only hosting,firestore --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
-          fi
+      - name: Desplegar Hosting, reglas e índices de Firestore
+        if: env.HAS_SA == 'true'
+        run: npx --yes firebase-tools@14 deploy --only hosting,firestore --project "$PROJECT_ID" --non-interactive
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
       - name: Limpiar credenciales

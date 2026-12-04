@@ -37,7 +37,7 @@ export function SettingsPage() {
         <Card>
           <CardHeader><CardTitle>Plataforma</CardTitle><CardDescription>{brand.concept}</CardDescription></CardHeader>
           <CardContent className="space-y-2 text-sm">
-            <div><span className="text-muted">Modo: </span>{APP_MODE === 'demo' ? 'DEMOSTRACIÓN (datos simulados)' : 'LIVE (ThingsBoard vía backend)'}</div>
+            <div><span className="text-muted">Modo: </span>{APP_MODE === 'demo' ? 'DEMOSTRACIÓN (datos simulados)' : 'LIVE (dispositivos → Firebase)'}</div>
             <div><span className="text-muted">Zona horaria: </span>{APP_TIMEZONE} (los datos se almacenan en UTC)</div>
             <div><span className="text-muted">Refresco del portal: </span>{REFRESH_INTERVAL_MS / 1000} s — no es la frecuencia de muestreo de los sensores.</div>
           </CardContent>

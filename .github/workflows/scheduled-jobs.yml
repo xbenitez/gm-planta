@@ -1,55 +1,40 @@
-# Tareas programadas del plan gratuito (sustituyen a Cloud Scheduler).
-# Se activan solo cuando existen la variable FIREBASE_PROJECT_ID y los secretos
-# FIREBASE_SERVICE_ACCOUNT y THINGSBOARD_API_KEY (ver docs/deployment-free.md).
-# Horarios en UTC (America/Guayaquil = UTC-5). GitHub puede retrasar unos minutos las ejecuciones.
-name: Tareas programadas
+# Evaluación de alertas cada 15 minutos (sustituye a Cloud Scheduler en el plan gratuito).
+# Se activa solo cuando existe el secreto FIREBASE_SERVICE_ACCOUNT.
+# GitHub puede retrasar algunos minutos las ejecuciones programadas.
+name: Alertas programadas
 
 on:
   schedule:
-    - cron: '*/15 * * * *'   # alertas cada 15 min
-    - cron: '0 11 * * *'     # reporte diario 06:00 Guayaquil
-    - cron: '30 11 * * 1'    # reporte semanal lunes 06:30 Guayaquil
+    - cron: '*/15 * * * *'
   workflow_dispatch:
-    inputs:
-      job:
-        description: Tarea a ejecutar
-        type: choice
-        options: [alerts, daily, weekly]
-        default: alerts
 
 concurrency:
-  group: scheduled-${{ github.event.schedule || inputs.job }}
+  group: scheduled-alerts
   cancel-in-progress: false
 
 jobs:
-  run:
-    if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+  alerts:
     runs-on: ubuntu-latest
+    env:
+      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
     timeout-minutes: 10
     steps:
+      - name: Aviso
+        if: env.HAS_SA != 'true'
+        run: echo "::notice::Falta el secreto FIREBASE_SERVICE_ACCOUNT; no se evalúan alertas."
       - uses: actions/checkout@v4
+        if: env.HAS_SA == 'true'
       - uses: actions/setup-node@v4
+        if: env.HAS_SA == 'true'
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: functions/package-lock.json
-      - run: npm ci --prefix functions
-      - run: npm --prefix functions run build
-      - name: Elegir tarea
-        id: pick
-        run: |
-          case "${{ github.event.schedule }}" in
-            '0 11 * * *')  echo "job=daily" >> "$GITHUB_OUTPUT" ;;
-            '30 11 * * 1') echo "job=weekly" >> "$GITHUB_OUTPUT" ;;
-            '')            echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT" ;;
-            *)             echo "job=alerts" >> "$GITHUB_OUTPUT" ;;
-          esac
-      - name: Ejecutar
-        working-directory: functions
-        run: node lib/jobs.js "${{ steps.pick.outputs.job }}"
+          cache-dependency-path: tools/package-lock.json
+      - run: npm ci --prefix tools
+        if: env.HAS_SA == 'true'
+      - name: Evaluar reglas de alerta
+        if: env.HAS_SA == 'true'
+        run: npm --prefix tools run job -- alerts
         env:
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'gmplanta' }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          THINGSBOARD_API_KEY: ${{ secrets.THINGSBOARD_API_KEY }}
-          THINGSBOARD_URL: ${{ vars.THINGSBOARD_URL || 'https://thingsboard.cloud' }}
-          APP_TIMEZONE: America/Guayaquil

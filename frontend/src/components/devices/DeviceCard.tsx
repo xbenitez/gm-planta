@@ -41,7 +41,7 @@ export function DeviceCard({ overview }: { overview: DeviceOverview }) {
       </div>
 
       <div className="mt-4 flex-1 space-y-2.5">
-        {!linked && <p className="text-sm text-muted">Pendiente de vinculación con ThingsBoard. Un administrador debe registrar su identificador real.</p>}
+        {!linked && <p className="text-sm text-muted">Sin token todavía. Un administrador debe generarlo en Administración → Dispositivos.</p>}
         {overview.error && <p className="text-sm text-danger">{overview.error}</p>}
         {linked && !overview.error && sensors.length === 0 && <p className="text-sm text-muted">Sin variables configuradas.</p>}
         {linked &&

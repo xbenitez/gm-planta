@@ -132,7 +132,7 @@ export function AlertsPage() {
       <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'Nueva regla de alerta' : 'Editar regla'}>
         {editing !== null && devices.data && (
           <AlertRuleForm
-            devices={devices.data.filter((d) => d.sensors.length > 0 || d.thingsboardDeviceId)}
+            devices={devices.data.filter((d) => d.sensors.length > 0 || d.credentialId)}
             initial={editing === 'new' ? undefined : editing}
             onCancel={() => setEditing(null)}
             onSubmit={async (r) => {

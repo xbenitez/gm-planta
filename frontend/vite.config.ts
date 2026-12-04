@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
       alias: {
         '@': path.resolve(__dirname, 'src'),
         // Fuente única de roles, permisos, tipos y utilidades compartidas con el backend.
-        '@shared': path.resolve(__dirname, '../functions/src/shared'),
+        '@shared': path.resolve(__dirname, '../shared'),
       },
     },
     server: {

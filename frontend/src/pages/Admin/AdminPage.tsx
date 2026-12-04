@@ -1,4 +1,4 @@
-import { Pencil, Plus } from 'lucide-react';
+import { Ban, KeyRound, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { DeviceWithSensors } from '@shared/types';
 import { useAuth } from '@/contexts/AuthContext';
@@ -16,6 +16,8 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { UsersAdmin } from '@/components/admin/UsersAdmin';
 import { AccessLevelsMatrix } from '@/components/admin/AccessLevelsMatrix';
 import { DeviceForm } from '@/components/admin/DeviceForm';
+import { DeviceCredentialView } from '@/components/admin/DeviceCredentialDialog';
+import type { DeviceCredential } from '@/services/api/types';
 import { formatDateTime } from '@/utils/format';
 
 type Tab = 'users' | 'levels' | 'devices' | 'clients' | 'audit';
@@ -49,29 +51,61 @@ function DevicesAdmin() {
   const orgs = useAsync(() => api.listOrganizations(), [api]);
   const insts = useAsync(() => api.listInstallations(), [api]);
   const [editing, setEditing] = useState<DeviceWithSensors | 'new' | null>(null);
+  const [credential, setCredential] = useState<DeviceCredential | null>(null);
+  const [confirm, setConfirm] = useState<{ device: DeviceWithSensors; action: 'issue' | 'revoke' } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
   if (devices.loading || orgs.loading || insts.loading) return <LoadingState />;
   if (devices.error) return <ErrorState error={devices.error} onRetry={devices.reload} />;
+
+  const runCredential = async () => {
+    if (!confirm) return;
+    setMsg(null);
+    try {
+      if (confirm.action === 'issue') setCredential(await api.issueDeviceCredential(confirm.device.id));
+      else await api.revokeDeviceCredential(confirm.device.id);
+      devices.reload();
+    } catch (e) {
+      setMsg((e as Error).message);
+    } finally {
+      setConfirm(null);
+    }
+  };
+
   return (
     <div className="space-y-3">
-      <div className="flex justify-end"><Button onClick={() => setEditing('new')}><Plus /> Registrar dispositivo</Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted">Registre un dispositivo con su ID y genere su token. El firmware usa ambos para enviar datos directamente a la plataforma.</p>
+        <Button onClick={() => setEditing('new')}><Plus /> Agregar dispositivo</Button>
+      </div>
+      {msg && <p className="text-sm text-danger" role="alert">{msg}</p>}
       <Card>
         <Table>
-          <THead><tr><TH>Dispositivo</TH><TH>Cliente / instalación</TH><TH>ID ThingsBoard</TH><TH>Variables</TH><TH>Frecuencia</TH><TH /></tr></THead>
+          <THead><tr><TH>Dispositivo</TH><TH>ID</TH><TH>Cliente / instalación</TH><TH>Credencial</TH><TH>Última conexión</TH><TH>Variables</TH><TH /></tr></THead>
           <TBody>
             {devices.data?.map((d) => (
               <TR key={d.id}>
-                <TD><div className="font-mono font-semibold">{d.name}</div><div className="text-xs text-muted">{d.description}</div></TD>
+                <TD><div className="font-mono font-semibold">{d.name}</div><div className="text-xs text-muted">{d.expectedReportIntervalMinutes ? `cada ${d.expectedReportIntervalMinutes} min` : 'frecuencia sin verificar'}</div></TD>
+                <TD className="font-mono text-xs">{d.id}</TD>
                 <TD className="text-xs">{d.organizationName}<div className="text-muted">{d.installationName}</div></TD>
-                <TD className="font-mono text-[11px]">{d.thingsboardDeviceId && d.thingsboardDeviceId !== 'demo' ? d.thingsboardDeviceId : <Badge variant="warn">{d.thingsboardDeviceId === 'demo' ? 'Simulado (demo)' : 'PENDIENTE'}</Badge>}</TD>
+                <TD>
+                  {d.status === 'INACTIVO' ? <Badge variant="muted">Inactivo</Badge>
+                    : d.credentialId ? <Badge variant="ok" title={`Credencial ${d.credentialId}`}>Token emitido</Badge>
+                    : <Badge variant="warn">Sin token</Badge>}
+                </TD>
+                <TD className="text-xs">{d.lastSeenAt ? formatDateTime(d.lastSeenAt) : <span className="text-muted">Nunca</span>}</TD>
                 <TD className="text-xs">{d.sensors.length}</TD>
-                <TD className="text-xs">{d.expectedReportIntervalMinutes ? `${d.expectedReportIntervalMinutes} min` : 'Sin verificar'}</TD>
-                <TD className="text-right"><Button size="sm" variant="ghost" onClick={() => setEditing(d)} aria-label={`Editar ${d.name}`}><Pencil /></Button></TD>
+                <TD className="text-right whitespace-nowrap">
+                  <Button size="sm" variant="secondary" onClick={() => setConfirm({ device: d, action: 'issue' })}><KeyRound /> {d.credentialId ? 'Nuevo token' : 'Generar token'}</Button>
+                  {d.credentialId && <Button size="icon" variant="ghost" aria-label={`Revocar token de ${d.name}`} title="Revocar token" onClick={() => setConfirm({ device: d, action: 'revoke' })}><Ban /></Button>}
+                  <Button size="icon" variant="ghost" onClick={() => setEditing(d)} aria-label={`Editar ${d.name}`}><Pencil /></Button>
+                </TD>
               </TR>
             ))}
           </TBody>
         </Table>
+        {!devices.data?.length && <div className="p-6"><EmptyState title="Sin dispositivos">Agregue el primero con su ID.</EmptyState></div>}
       </Card>
-      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'Registrar dispositivo' : `Configurar ${editing?.name ?? ''}`} className="sm:max-w-3xl">
+      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'Agregar dispositivo' : `Configurar ${editing?.name ?? ''}`} className="sm:max-w-3xl">
         {editing !== null && orgs.data && insts.data && (
           <DeviceForm
             device={editing === 'new' ? undefined : editing}
@@ -81,8 +115,7 @@ function DevicesAdmin() {
             onSubmit={async (p) => {
               if (editing === 'new') await api.createDevice(p);
               else {
-                const { organizationId: _o, ...patch } = p;
-                void _o;
+                const { organizationId: _o, id: _i, ...patch } = p;
                 await api.updateDevice(editing.id, patch);
               }
               setEditing(null);
@@ -90,6 +123,26 @@ function DevicesAdmin() {
             }}
           />
         )}
+      </Dialog>
+      <Dialog open={confirm !== null} onClose={() => setConfirm(null)} title={confirm?.action === 'revoke' ? 'Revocar token' : 'Generar token'}>
+        {confirm && (
+          <div className="space-y-4 text-sm">
+            <p>
+              {confirm.action === 'revoke'
+                ? `${confirm.device.name} dejará de poder enviar datos hasta que se le genere un token nuevo.`
+                : confirm.device.credentialId
+                  ? `Se generará un token nuevo para ${confirm.device.name}. El token anterior dejará de funcionar y habrá que actualizar el firmware.`
+                  : `Se generará el token de ${confirm.device.name} para copiarlo en su firmware.`}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setConfirm(null)}>Cancelar</Button>
+              <Button variant={confirm.action === 'revoke' ? 'danger' : 'default'} onClick={() => void runCredential()}>{confirm.action === 'revoke' ? 'Revocar' : 'Generar'}</Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+      <Dialog open={credential !== null} onClose={() => setCredential(null)} title="Token del dispositivo" className="sm:max-w-2xl">
+        {credential && <DeviceCredentialView credential={credential} onClose={() => setCredential(null)} />}
       </Dialog>
     </div>
   );

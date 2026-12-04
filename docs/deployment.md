@@ -1,98 +1,64 @@
-# Despliegue en Firebase
+# Puesta en marcha (plan gratuito)
 
-## Requisitos
+Todo funciona con **Firebase Spark (gratis)** y **GitHub Actions**. No hace falta plan Blaze ni tarjeta.
 
-- Proyecto Firebase con plan **Blaze** (Cloud Functions 2.ª gen., Secret Manager y Cloud Scheduler requieren facturación).
-- Firebase CLI: `npm i -g firebase-tools` y `firebase login`.
-- Node.js 22.
+## 1. Firebase (una sola vez, en la consola)
 
-## 1. Preparar el proyecto Firebase (una sola vez)
+1. **Authentication → Método de acceso → Correo electrónico/contraseña → Habilitar.**
+2. **Firestore Database → Crear base de datos** en modo producción (región cercana, por ejemplo `us-east1`).
+3. **Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada.** Se descarga un JSON.
+   No lo suba al repositorio ni lo pegue en chats.
 
-1. Consola Firebase → crear proyecto.
-2. **Authentication** → Método de acceso → habilitar **Correo electrónico/contraseña**. Plantillas → idioma español.
-3. **Firestore Database** → crear en modo producción (región cercana, p. ej. `us-east1` o `southamerica-east1`).
-4. **Configuración del proyecto → Tus apps → Web** → registrar app y copiar la configuración pública a `frontend/.env`.
-5. Vincular el repositorio al proyecto:
+La configuración web pública ya está en `frontend/.env.production` (proyecto `gmplanta`).
 
-```bash
-cp .firebaserc.example .firebaserc   # editar "default" con el ID real del proyecto
-# o bien: firebase use --add
-```
+## 2. GitHub (Settings del repositorio)
 
-## 2. Configuración y secretos
+**Settings → Secrets and variables → Actions → New repository secret:**
 
-```bash
-cp functions/.env.example functions/.env       # ajustar si es necesario
-cp frontend/.env.example frontend/.env         # VITE_APP_MODE=live + configuración web de Firebase
-firebase functions:secrets:set THINGSBOARD_API_KEY
-```
+| Secreto | Valor |
+|---|---|
+| `FIREBASE_SERVICE_ACCOUNT` | Todo el contenido del JSON descargado en el paso 1.3 |
+| `SUPERADMIN_EMAIL` | Correo del superadministrador |
 
-## 3. Construir y probar
+**Settings → Pages → Source: GitHub Actions** (ya configurado).
+
+## 3. Publicar e inicializar
+
+1. Cada `push` a `main` ejecuta:
+   - **Publicar en GitHub Pages**: plataforma real en `https://<usuario>.github.io/gm-planta/` y demo en `/gm-planta/demo/`.
+   - **Desplegar en Firebase**: plataforma en `https://gmplanta.web.app` + **reglas e índices de Firestore** (requiere `FIREBASE_SERVICE_ACCOUNT`).
+   Si el secreto aún no existía, vuelva a ejecutar *Desplegar en Firebase* desde la pestaña **Actions → Run workflow**.
+2. **Actions → Inicializar GM_PLANTA → Run workflow** (una vez): crea la organización, la instalación, MONITOR#1/2/3 con sus variables y el superadministrador.
+3. Abra la plataforma, elija **¿Olvidó su contraseña?** con el correo del superadministrador y defina la contraseña desde el correo que llega.
+
+## 4. Conectar los equipos
+
+1. En la plataforma: **Administración → Dispositivos → Generar token** en `monitor-1` (y luego 2 y 3). Copie el bloque.
+2. En el firmware de ese monitor, pegue el token en `secrets.h` (`DEVICE_TOKEN`). Ver [firmware/README.md](../firmware/README.md).
+3. Cargue el sketch al ESP8266. En el monitor serie verá «Sesión iniciada en Firebase» y «Lectura enviada».
+4. En la plataforma, el monitor pasa a **En línea** y el dashboard muestra los valores en tiempo real.
+
+Para un equipo nuevo: **Agregar dispositivo** (ID + variables) → **Generar token** → firmware con ese ID y token.
+
+## 5. Alertas
+
+**Actions → Alertas programadas** corre cada 15 minutos (requiere `FIREBASE_SERVICE_ACCOUNT`). Las reglas se crean en la plataforma (**Alertas → Nueva regla**). No hay umbrales por defecto: definirlos requiere validación técnica.
+
+## Desarrollo local
 
 ```bash
 npm run install:all
-npm test
-npm run build
+npm run dev:demo                 # demo con datos simulados
+npm test                         # pruebas unitarias (tools + frontend)
+npm run test:rules               # reglas de seguridad y protocolo del firmware con emuladores (requiere Java)
+npm run emulators                # Auth + Firestore locales
+# Frontend contra emuladores: VITE_USE_AUTH_EMULATOR=true VITE_FIREBASE_PROJECT_ID=demo-gm-planta ... npm --prefix frontend run dev
 ```
 
-## 4. Desplegar
+Alta inicial manual (alternativa al workflow):
+`FIREBASE_SERVICE_ACCOUNT="$(cat cuenta.json)" npm run seed -- --project gmplanta --superadmin-email <correo>`
 
-```bash
-firebase deploy --only firestore            # reglas e índices
-firebase deploy --only functions            # api, evaluateAlerts, dailyReports, weeklyReports
-firebase deploy --only hosting              # frontend (frontend/dist)
-# o todo junto:
-npm run deploy
-```
+## Costos
 
-`firebase.json` ya configura: SPA servida desde `frontend/dist`, `/api/**` → función `api` (us-central1) en el **mismo dominio**, y cabeceras de seguridad (HSTS, nosniff, X-Frame-Options, Referrer-Policy).
-
-## 5. Datos iniciales
-
-Con credenciales de administrador de Google Cloud (`gcloud auth application-default login`):
-
-```bash
-npm run seed -- --project <ID_PROYECTO> --superadmin-email <correo-del-superadmin> \
-  --org "Nombre del cliente" --installation "Planta principal"
-```
-
-Crea la organización, la instalación, MONITOR#1-3 pendientes de vinculación y el Superadministrador (imprime un enlace para definir su contraseña si la cuenta es nueva). Es idempotente: no sobrescribe dispositivos ya vinculados.
-
-## 6. Verificación posterior
-
-1. `https://<proyecto>.web.app/api/health` → `{"status":"ok", "thingsboardConfigured": true}`.
-2. Ingresar como Superadministrador → Administración → Dispositivos → vincular cada monitor (ver configuration.md §4).
-3. Dashboard: los monitores deben mostrar la **fecha real** de su última medición.
-4. Crear usuarios de prueba de cada nivel y verificar que el menú y los permisos corresponden.
-5. Revisar en Cloud Logging que no aparezcan errores `TB_AUTENTICACION` / `TB_PERMISOS`.
-
-## 7. Modo demostración publicado (opcional)
-
-Para publicar una demo separada sin Firebase/ThingsBoard: `npm --prefix frontend run build:demo` y desplegar `frontend/dist` en un sitio de Hosting distinto. Siempre muestra "MODO DEMOSTRACIÓN — DATOS SIMULADOS".
-
-## 8. Costos y límites
-
-- Cloud Functions: instancias máximas 10 para `api` (ajustable en `index.ts`).
-- Cloud Scheduler: 3 tareas (alertas cada 15 min, reporte diario 06:00, semanal lunes 06:30, hora de Ecuador).
-- ThingsBoard Cloud: el backend cachea últimos valores 30 s y limita puntos por consulta para respetar los límites de la API.
-
-## 9. Publicación automática desde GitHub
-
-El repositorio incluye tres flujos en `.github/workflows/`:
-
-| Flujo | Qué hace | Requisitos |
-|---|---|---|
-| `ci.yml` | Compila y ejecuta las pruebas en cada push y pull request. | Ninguno. |
-| `pages-demo.yml` | Publica el **modo demostración** en GitHub Pages: `https://<usuario>.github.io/gm-planta/`. | Settings → Pages → Source: **GitHub Actions**. |
-| `firebase-deploy.yml` | Despliega la plataforma **real (LIVE)** en Firebase en cada push a `main`. | Variables y secreto descritos abajo. Si no existen, el flujo se omite. |
-
-> GitHub Pages solo sirve archivos estáticos. No puede ejecutar el backend ni proteger la API key de ThingsBoard, por eso allí solo se publica la demostración. La plataforma real se publica en Firebase.
-
-### Configurar el despliegue a Firebase desde GitHub
-
-1. Google Cloud Console (proyecto de Firebase) → **IAM y administración → Cuentas de servicio** → crear `github-deploy` con los roles: *Firebase Admin*, *Cloud Functions Admin*, *Service Account User*, *Cloud Run Admin*, *Artifact Registry Administrator*, *Secret Manager Viewer* y *Cloud Scheduler Admin*. Crear una clave JSON.
-2. GitHub → repositorio → **Settings → Secrets and variables → Actions**:
-   - **Secrets** → `FIREBASE_SERVICE_ACCOUNT`: pegar el contenido completo del JSON.
-   - **Variables** → `FIREBASE_PROJECT_ID`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_APP_ID` (configuración pública de la app web).
-3. El secreto `THINGSBOARD_API_KEY` se crea una sola vez con `firebase functions:secrets:set THINGSBOARD_API_KEY` (no va en GitHub).
-4. Pestaña **Actions** → "Desplegar en Firebase" → **Run workflow** (o hacer push a `main`).
+Plan Spark: Hosting 10 GB, Firestore 1 GiB / 50 000 lecturas / 20 000 escrituras diarias, Auth sin costo para correo/contraseña.
+GitHub Actions y Pages no tienen costo en repositorios públicos. Fuente: <https://firebase.google.com/pricing>.

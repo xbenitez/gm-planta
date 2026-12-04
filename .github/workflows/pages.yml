@@ -1,0 +1,57 @@
+# Publica GM_PLANTA en GitHub Pages:
+#   https://<usuario>.github.io/<repo>/        → plataforma REAL (Firebase: Auth + Firestore)
+#   https://<usuario>.github.io/<repo>/demo/   → modo demostración (datos simulados)
+# La configuración web de Firebase es pública (frontend/.env.production); la seguridad la dan las reglas de Firestore.
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend
+      - name: Construir modo demostración
+        run: npm --prefix frontend run build:demo -- --outDir dist-demo
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/demo/
+      - name: Construir plataforma real
+        run: npm --prefix frontend run build
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+      - name: Unir y soporte de rutas SPA (404 → index)
+        run: |
+          mv frontend/dist-demo frontend/dist/demo
+          cp frontend/dist/index.html frontend/dist/404.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

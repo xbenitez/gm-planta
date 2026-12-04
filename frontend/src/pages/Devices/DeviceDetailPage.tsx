@@ -1,15 +1,19 @@
 import { ArrowLeft } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { DeviceOverview } from '@shared/types';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRefresh } from '@/contexts/RefreshContext';
 import { useAsync } from '@/hooks/useAsync';
 import { PageHeader } from '@/components/common/PageHeader';
 import { ErrorState, LoadingState } from '@/components/common/States';
-import { FreshnessBadge, CalibrationBadge } from '@/components/common/StatusBadge';
+import { FreshnessBadge } from '@/components/common/StatusBadge';
+import { SensorWidget } from '@/components/widgets/SensorWidget';
+import { AttributesCard } from '@/components/widgets/AttributesCard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { HistoryPanel } from '@/components/devices/HistoryPanel';
 import { SafetyDisclaimer } from '@/components/common/Disclaimer';
-import { formatDateTime, formatRelative, formatValue } from '@/utils/format';
+import { formatDateTime, formatRelative } from '@/utils/format';
 
 function Info({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -25,11 +29,25 @@ export function DeviceDetailPage() {
   const { api } = useAuth();
   const { signal } = useRefresh();
   const ov = useAsync(() => api.getLatest(deviceId), [api, deviceId, signal], { poll: true });
+  const [live, setLive] = useState<DeviceOverview | null>(null);
+  // Tiempo real (modo LIVE): los valores se actualizan en cuanto el dispositivo los envía.
+  useEffect(() => {
+    setLive(null);
+    if (!api.watchLatest) return;
+    return api.watchLatest(deviceId, setLive, () => setLive(null));
+  }, [api, deviceId]);
+  const current = live ?? ov.data;
+  const chartKeys = (current?.device.sensors ?? []).filter((s) => s.visible && s.widget === 'chart').map((s) => s.telemetryKey);
+  const day = useAsync(
+    () => api.getHistory(deviceId, { keys: chartKeys, startTs: Date.now() - 86_400_000, endTs: Date.now(), agg: 'NONE' }),
+    [api, deviceId, chartKeys.join(','), current?.lastTs ?? 0],
+    { enabled: chartKeys.length > 0 && !!current?.device.credentialId },
+  );
 
-  if (ov.loading && !ov.data) return <LoadingState />;
-  if (ov.error && !ov.data) return <ErrorState error={ov.error} onRetry={ov.reload} />;
-  if (!ov.data) return null;
-  const { device: d, latest, lastTs, freshness, error } = ov.data;
+  if (ov.loading && !current) return <LoadingState />;
+  if (ov.error && !current) return <ErrorState error={ov.error} onRetry={ov.reload} />;
+  if (!current) return null;
+  const { device: d, latest, lastTs, freshness, error } = current;
 
   return (
     <div className="space-y-6">
@@ -45,51 +63,33 @@ export function DeviceDetailPage() {
         <CardContent>
           <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Info label="Instalación" value={d.installationName} />
-            <Info label="Identificador interno" value={<code className="text-xs">{d.id}</code>} />
+            <Info label="ID del dispositivo" value={<code className="text-xs">{d.id}</code>} />
             <Info label="Número de sensores" value={d.sensors.length} />
             <Info label="Frecuencia configurada" value={d.expectedReportIntervalMinutes ? `Cada ${d.expectedReportIntervalMinutes} min (atrasado > ${d.staleFactor}×)` : 'Pendiente de verificar en firmware'} />
             <Info label="Última medición" value={`${formatDateTime(lastTs, true)}${lastTs ? ` · ${formatRelative(lastTs)}` : ''}`} />
             <Info label="Hardware" value={d.hardware || '—'} />
-            <Info label="Vinculación" value={d.thingsboardDeviceId ? 'Vinculado a ThingsBoard' : 'Pendiente de vinculación'} />
+            <Info label="Credencial" value={d.credentialId ? `Token emitido (${d.credentialId})` : 'Sin token'} />
+            <Info label="Última conexión" value={d.lastSeenAt ? `${formatDateTime(d.lastSeenAt, true)} · ${formatRelative(d.lastSeenAt)}` : 'Nunca'} />
             <Info label="Cliente" value={d.organizationName} />
           </dl>
           {error && <p className="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
         </CardContent>
       </Card>
 
-      {d.sensors.length > 0 && (
+      {d.sensors.some((s) => s.visible) && (
         <div>
-          <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-muted">Variables monitoreadas</h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-muted">Dashboard</h2>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {d.sensors
               .filter((s) => s.visible)
-              .map((s) => {
-                const l = latest.find((x) => x.key === s.telemetryKey);
-                return (
-                  <Card key={s.id} className="p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-medium">{s.name}</div>
-                        <div className="truncate text-xs text-muted">{s.variable || s.telemetryKey}</div>
-                      </div>
-                      {s.channel && <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">{s.channel}</span>}
-                    </div>
-                    <div className="mt-3">
-                      <span className="tabular text-3xl font-semibold">{l?.value !== null && l?.value !== undefined ? formatValue(l.value, 3) : (l?.raw ?? '—')}</span>
-                      <span className="ml-1 text-sm text-muted">{s.unit}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-muted">{l?.ts ? formatDateTime(l.ts, true) : 'Sin mediciones'}</div>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <CalibrationBadge status={s.calibrationStatus} />
-                      <code className="text-[10px] text-muted">{s.telemetryKey}</code>
-                    </div>
-                    {s.description && <p className="mt-2 text-xs text-muted">{s.description}</p>}
-                  </Card>
-                );
-              })}
+              .map((s) => (
+                <SensorWidget key={s.id} sensor={s} latest={latest.find((x) => x.key === s.telemetryKey)} history={day.data?.series[s.telemetryKey]} />
+              ))}
           </div>
         </div>
       )}
+
+      <AttributesCard device={d} />
 
       <HistoryPanel device={d} />
       <SafetyDisclaimer />

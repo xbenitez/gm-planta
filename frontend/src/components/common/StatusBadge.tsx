@@ -3,12 +3,12 @@ import type { FreshnessStatus, CalibrationStatus, AlertSeverity } from '@shared/
 import { Badge } from '@/components/ui/badge';
 
 export const FRESHNESS_INFO: Record<FreshnessStatus, { label: string; variant: 'ok' | 'warn' | 'danger' | 'muted' | 'default'; Icon: typeof Clock; help: string }> = {
-  RECIENTE: { label: 'Datos recientes', variant: 'ok', Icon: CheckCircle2, help: 'Hay una medición dentro de la ventana esperada de reporte.' },
-  ATRASADO: { label: 'Datos atrasados', variant: 'warn', Icon: Clock, help: 'La última medición supera la ventana esperada (intervalo × factor).' },
+  RECIENTE: { label: 'En línea', variant: 'ok', Icon: CheckCircle2, help: 'Hay una medición dentro de la ventana esperada de reporte.' },
+  ATRASADO: { label: 'Sin conexión reciente', variant: 'warn', Icon: Clock, help: 'La última medición supera la ventana esperada (intervalo × factor).' },
   SIN_MEDICIONES: { label: 'Sin mediciones', variant: 'muted', Icon: CircleDashed, help: 'No existen mediciones para las variables configuradas.' },
   ERROR_CONSULTA: { label: 'Error de consulta', variant: 'danger', Icon: XCircle, help: 'No fue posible consultar la telemetría.' },
   DESCONOCIDO: { label: 'Estado desconocido', variant: 'muted', Icon: CircleHelp, help: 'La frecuencia esperada de reporte aún no está configurada.' },
-  NO_CONFIGURADO: { label: 'No configurado', variant: 'default', Icon: Settings2, help: 'Dispositivo pendiente de vinculación con ThingsBoard.' },
+  NO_CONFIGURADO: { label: 'Sin credencial', variant: 'default', Icon: Settings2, help: 'Dispositivo sin credencial: genere su token en Administración → Dispositivos.' },
 };
 
 export function FreshnessBadge({ status }: { status: FreshnessStatus }) {

@@ -1,0 +1,25 @@
+# Inicialización (se ejecuta a mano una vez): Actions → "Inicializar GM_PLANTA" → Run workflow.
+# Crea la organización, la instalación, MONITOR#1/2/3 (sin token) y el superadministrador.
+# Requiere los secretos FIREBASE_SERVICE_ACCOUNT y SUPERADMIN_EMAIL (el correo no queda en el repositorio).
+# El superadministrador define su contraseña con "¿Olvidó su contraseña?" en la pantalla de inicio de sesión.
+name: Inicializar GM_PLANTA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - run: npm ci --prefix tools
+      - name: Alta inicial
+        run: npm --prefix tools run seed -- --project "${{ vars.FIREBASE_PROJECT_ID || 'gmplanta' }}" --superadmin-email "$SUPERADMIN_EMAIL" --no-link
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPERADMIN_EMAIL: ${{ secrets.SUPERADMIN_EMAIL }}

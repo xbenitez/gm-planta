@@ -35,9 +35,7 @@ describe('Dashboard (modo demostración)', () => {
     expect(await screen.findByText('MONITOR#1')).toBeInTheDocument();
     expect(screen.getByText('MONITOR#2')).toBeInTheDocument();
     expect(screen.getByText('MONITOR#3')).toBeInTheDocument();
-    expect(screen.getByText('Datos recientes')).toBeInTheDocument();
-    expect(screen.getByText('Estado desconocido')).toBeInTheDocument(); // MONITOR#2 sin frecuencia verificada
-    expect(screen.getByText('No configurado')).toBeInTheDocument(); // MONITOR#3 pendiente
+    expect(screen.getAllByText('En línea')).toHaveLength(3);
     expect(screen.getAllByText(/America\/Guayaquil/).length).toBeGreaterThan(0);
   });
 
@@ -71,6 +69,25 @@ describe('Acceso por niveles', () => {
     fireEvent.click(within(nav).getByText('Administración'));
     fireEvent.click(await screen.findByRole('tab', { name: 'Niveles de acceso' }));
     expect(await screen.findByText('Gestionar usuarios y niveles')).toBeInTheDocument();
+  });
+
+  it('el superadministrador agrega un dispositivo por ID y genera su token', async () => {
+    window.history.pushState({}, '', '/administracion');
+    sessionStorage.setItem('gm_demo_role', 'SUPERADMIN');
+    render(<App api={createDemoApi(() => 'SUPERADMIN')} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Dispositivos' }));
+    fireEvent.click(await screen.findByText('Agregar dispositivo'));
+    fireEvent.change(await screen.findByLabelText('Nombre'), { target: { value: 'Monitor Caldera' } });
+    expect((screen.getByLabelText('ID del dispositivo') as HTMLInputElement).value).toBe('monitor-caldera');
+    fireEvent.change(document.getElementById('d-inst')!, { target: { value: 'demo-inst-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar dispositivo' }));
+    const row = (await screen.findByText('monitor-caldera')).closest('tr')!;
+    expect(within(row).getByText('Sin token')).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: /Generar token/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Generar' }));
+    const token = await screen.findByTestId('device-token');
+    expect(token.textContent).toMatch(/^[a-z0-9]{8}\.[A-Za-z0-9]{32}$/);
+    expect(screen.getByText(/#define DEVICE_ID\s+"monitor-caldera"/)).toBeInTheDocument();
   });
 
   it('sin sesión muestra el selector de nivel de demostración', async () => {
