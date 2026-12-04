@@ -53,7 +53,7 @@ export function LoginPage() {
               Supervisión remota de variables ambientales y operativas de sus plantas industriales: mediciones, históricos, alertas y reportes en un solo portal privado.
             </p>
           </div>
-          <p className="relative flex items-center gap-2 text-xs text-muted"><ShieldCheck className="size-4 text-ok" /> Acceso cifrado · permisos por nivel · credenciales de integración protegidas en el servidor</p>
+          <p className="relative flex items-center gap-2 text-xs text-muted"><ShieldCheck className="size-4 text-ok" /> Acceso cifrado · permisos por nivel · cada dispositivo con su propio token</p>
         </div>
 
         <div className="flex items-center justify-center p-6">

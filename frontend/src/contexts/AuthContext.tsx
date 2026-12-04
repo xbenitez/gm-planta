@@ -47,6 +47,9 @@ const AUTH_MESSAGES: Record<string, string> = {
   'auth/too-many-requests': 'Demasiados intentos. Espere unos minutos e intente nuevamente.',
   'auth/network-request-failed': 'Sin conexión. Verifique su red.',
   'auth/invalid-email': 'El correo no es válido.',
+  'auth/operation-not-allowed': 'El inicio de sesión con correo y contraseña no está activado en Firebase (Authentication → Método de acceso).',
+  'auth/configuration-not-found': 'Firebase Authentication aún no está activado en el proyecto (Authentication → Comenzar → Correo/contraseña).',
+  'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'La configuración web de Firebase no es válida.',
 };
 
 export function AuthProvider({ children, apiOverride }: { children: ReactNode; apiOverride?: GmApi }) {
@@ -102,7 +105,7 @@ export function AuthProvider({ children, apiOverride }: { children: ReactNode; a
       await signInWithEmailAndPassword(getFirebaseAuth(), email, password);
     } catch (e) {
       const code = (e as { code?: string }).code ?? '';
-      throw new Error(AUTH_MESSAGES[code] ?? 'No fue posible iniciar sesión.');
+      throw new Error(AUTH_MESSAGES[code] ?? `No fue posible iniciar sesión${code ? ` (${code})` : ''}.`);
     }
   }, []);
 
