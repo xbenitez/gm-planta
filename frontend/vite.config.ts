@@ -7,6 +7,8 @@ import path from 'node:path';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
+    // Ruta base: '/' en Firebase Hosting; '/gm-planta/' en GitHub Pages (VITE_BASE_PATH).
+    base: env.VITE_BASE_PATH || '/',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

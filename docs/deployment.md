@@ -75,3 +75,24 @@ Para publicar una demo separada sin Firebase/ThingsBoard: `npm --prefix frontend
 - Cloud Functions: instancias máximas 10 para `api` (ajustable en `index.ts`).
 - Cloud Scheduler: 3 tareas (alertas cada 15 min, reporte diario 06:00, semanal lunes 06:30, hora de Ecuador).
 - ThingsBoard Cloud: el backend cachea últimos valores 30 s y limita puntos por consulta para respetar los límites de la API.
+
+## 9. Publicación automática desde GitHub
+
+El repositorio incluye tres flujos en `.github/workflows/`:
+
+| Flujo | Qué hace | Requisitos |
+|---|---|---|
+| `ci.yml` | Compila y ejecuta las pruebas en cada push y pull request. | Ninguno. |
+| `pages-demo.yml` | Publica el **modo demostración** en GitHub Pages: `https://<usuario>.github.io/gm-planta/`. | Settings → Pages → Source: **GitHub Actions**. |
+| `firebase-deploy.yml` | Despliega la plataforma **real (LIVE)** en Firebase en cada push a `main`. | Variables y secreto descritos abajo. Si no existen, el flujo se omite. |
+
+> GitHub Pages solo sirve archivos estáticos. No puede ejecutar el backend ni proteger la API key de ThingsBoard, por eso allí solo se publica la demostración. La plataforma real se publica en Firebase.
+
+### Configurar el despliegue a Firebase desde GitHub
+
+1. Google Cloud Console (proyecto de Firebase) → **IAM y administración → Cuentas de servicio** → crear `github-deploy` con los roles: *Firebase Admin*, *Cloud Functions Admin*, *Service Account User*, *Cloud Run Admin*, *Artifact Registry Administrator*, *Secret Manager Viewer* y *Cloud Scheduler Admin*. Crear una clave JSON.
+2. GitHub → repositorio → **Settings → Secrets and variables → Actions**:
+   - **Secrets** → `FIREBASE_SERVICE_ACCOUNT`: pegar el contenido completo del JSON.
+   - **Variables** → `FIREBASE_PROJECT_ID`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_APP_ID` (configuración pública de la app web).
+3. El secreto `THINGSBOARD_API_KEY` se crea una sola vez con `firebase functions:secrets:set THINGSBOARD_API_KEY` (no va en GitHub).
+4. Pestaña **Actions** → "Desplegar en Firebase" → **Run workflow** (o hacer push a `main`).

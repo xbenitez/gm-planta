@@ -8,6 +8,7 @@ interface ImportMetaEnv {
   readonly VITE_REFRESH_INTERVAL_SECONDS?: string;
   readonly VITE_USE_AUTH_EMULATOR?: string;
   readonly VITE_API_PROXY_TARGET?: string;
+  readonly VITE_BASE_PATH?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;

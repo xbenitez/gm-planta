@@ -67,7 +67,7 @@ function Gate() {
 export default function App({ api }: { api?: GmApi }) {
   return (
     <AuthProvider apiOverride={api}>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
         <Gate />
       </BrowserRouter>
     </AuthProvider>
