@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+
+/*
+ * Sistema visual GM_PLANTA.
+ * Los colores se definen como variables CSS para poder cambiar la
+ * identidad corporativa (ver src/config/brand.ts) sin tocar componentes.
+ */
+:root {
+  --gm-bg: #0b1120;
+  --gm-surface: #151e2e;
+  --gm-surface-2: #1c2638;
+  --gm-border: #26324a;
+  --gm-primary: #00c2d1;
+  --gm-primary-fg: #04121a;
+  --gm-ok: #22c55e;
+  --gm-warn: #f59e0b;
+  --gm-danger: #ef4444;
+  --gm-text: #f8fafc;
+  --gm-muted: #94a3b8;
+  --gm-radius: 0.875rem;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--gm-bg);
+  --color-surface: var(--gm-surface);
+  --color-surface-2: var(--gm-surface-2);
+  --color-border: var(--gm-border);
+  --color-primary: var(--gm-primary);
+  --color-primary-fg: var(--gm-primary-fg);
+  --color-ok: var(--gm-ok);
+  --color-warn: var(--gm-warn);
+  --color-danger: var(--gm-danger);
+  --color-text: var(--gm-text);
+  --color-muted: var(--gm-muted);
+  --radius-card: var(--gm-radius);
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--gm-bg);
+  color: var(--gm-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--gm-primary);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes gm-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.gm-fade-in { animation: gm-fade-in 0.25s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Estilo de selects y date inputs en modo oscuro */
+input[type='datetime-local']::-webkit-calendar-picker-indicator { filter: invert(0.8); }

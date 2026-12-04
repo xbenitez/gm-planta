@@ -1,0 +1,21 @@
+{
+  "name": "gm-planta",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GM_PLANTA — Plataforma Inteligente de Monitoreo Industrial",
+  "scripts": {
+    "install:all": "npm install && npm --prefix functions install && npm --prefix frontend install",
+    "build": "npm --prefix functions run build && npm --prefix frontend run build",
+    "test": "npm --prefix functions test && npm --prefix frontend test",
+    "typecheck": "npm --prefix functions run typecheck && npm --prefix frontend run typecheck",
+    "dev:demo": "npm --prefix frontend run dev:demo",
+    "emulators": "npm --prefix functions run build && firebase emulators:start",
+    "seed": "tsx scripts/seed.ts",
+    "deploy": "firebase deploy --only hosting,functions,firestore"
+  },
+  "devDependencies": {
+    "firebase-admin": "^13.4.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.2"
+  }
+}
