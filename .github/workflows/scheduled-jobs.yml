@@ -1,0 +1,55 @@
+# Tareas programadas del plan gratuito (sustituyen a Cloud Scheduler).
+# Se activan solo cuando existen la variable FIREBASE_PROJECT_ID y los secretos
+# FIREBASE_SERVICE_ACCOUNT y THINGSBOARD_API_KEY (ver docs/deployment-free.md).
+# Horarios en UTC (America/Guayaquil = UTC-5). GitHub puede retrasar unos minutos las ejecuciones.
+name: Tareas programadas
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'   # alertas cada 15 min
+    - cron: '0 11 * * *'     # reporte diario 06:00 Guayaquil
+    - cron: '30 11 * * 1'    # reporte semanal lunes 06:30 Guayaquil
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Tarea a ejecutar
+        type: choice
+        options: [alerts, daily, weekly]
+        default: alerts
+
+concurrency:
+  group: scheduled-${{ github.event.schedule || inputs.job }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - run: npm ci --prefix functions
+      - run: npm --prefix functions run build
+      - name: Elegir tarea
+        id: pick
+        run: |
+          case "${{ github.event.schedule }}" in
+            '0 11 * * *')  echo "job=daily" >> "$GITHUB_OUTPUT" ;;
+            '30 11 * * 1') echo "job=weekly" >> "$GITHUB_OUTPUT" ;;
+            '')            echo "job=${{ inputs.job }}" >> "$GITHUB_OUTPUT" ;;
+            *)             echo "job=alerts" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Ejecutar
+        working-directory: functions
+        run: node lib/jobs.js "${{ steps.pick.outputs.job }}"
+        env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          THINGSBOARD_API_KEY: ${{ secrets.THINGSBOARD_API_KEY }}
+          THINGSBOARD_URL: ${{ vars.THINGSBOARD_URL || 'https://thingsboard.cloud' }}
+          APP_TIMEZONE: America/Guayaquil

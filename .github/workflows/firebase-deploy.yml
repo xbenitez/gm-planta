@@ -1,4 +1,6 @@
-# Despliega la plataforma REAL (modo LIVE) en Firebase Hosting + Cloud Functions + Firestore.
+# Despliega la plataforma REAL (modo LIVE) en Firebase Hosting + Firestore (plan gratuito Spark).
+# La API corre en Render (VITE_API_BASE_URL). Con plan Blaze, defina la variable FIREBASE_PLAN=blaze
+# para desplegar también Cloud Functions con firebase.blaze.json.
 # Se activa solo cuando existen la variable FIREBASE_PROJECT_ID y el secreto FIREBASE_SERVICE_ACCOUNT
 # (ver docs/deployment.md → "Despliegue automático desde GitHub").
 name: Desplegar en Firebase
@@ -36,6 +38,7 @@ jobs:
           VITE_FIREBASE_AUTH_DOMAIN=${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }}
           VITE_FIREBASE_APP_ID=${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
           EOF2
       - name: Configuración no sensible del backend
         run: cp functions/.env.example functions/.env
@@ -44,7 +47,12 @@ jobs:
           SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
       - name: Desplegar
-        run: npx --yes firebase-tools@14 deploy --only hosting,functions,firestore --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive --force
+        run: |
+          if [ "${{ vars.FIREBASE_PLAN }}" = "blaze" ]; then
+            npx --yes firebase-tools@14 deploy --config firebase.blaze.json --only hosting,functions,firestore --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive --force
+          else
+            npx --yes firebase-tools@14 deploy --only hosting,firestore --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
+          fi
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
       - name: Limpiar credenciales

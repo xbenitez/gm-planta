@@ -11,9 +11,11 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "serve": "npm run build && firebase emulators:start --only functions,firestore,auth",
-    "deploy": "firebase deploy --only functions",
-    "test:emulators": "firebase emulators:exec --only auth,firestore --project demo-gm-planta --config ../firebase.json 'vitest run test/integration'"
+    "serve": "npm run build && firebase emulators:start --config ../firebase.blaze.json --only functions,firestore,auth",
+    "deploy": "firebase deploy --config ../firebase.blaze.json --only functions",
+    "test:emulators": "firebase emulators:exec --only auth,firestore --project demo-gm-planta --config ../firebase.json 'vitest run test/integration'",
+    "start": "node lib/server.js",
+    "job": "node lib/jobs.js"
   },
   "dependencies": {
     "express": "^5.1.0",

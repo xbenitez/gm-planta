@@ -1,10 +1,14 @@
 /**
  * Cliente LIVE: llama al backend /api con el ID token de Firebase.
+ * VITE_API_BASE_URL permite usar un backend en otro dominio (plan gratuito: Render);
+ * vacío = mismo dominio (Firebase Hosting + Cloud Functions).
  * Nunca consulta ThingsBoard directamente ni maneja credenciales de integración.
  * Si el backend falla, se propaga el error real (sin sustituir por datos simulados).
  */
 import { getFirebaseAuth } from '../firebase';
 import { ApiError, type GmApi, type HistoryParams } from './types';
+
+const API_BASE = String(import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
 async function token(): Promise<string> {
   const user = getFirebaseAuth().currentUser;
@@ -15,14 +19,14 @@ async function token(): Promise<string> {
 async function call<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(`${API_BASE}/api${path}`, {
       method,
       headers: { Authorization: `Bearer ${await token()}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    throw new ApiError(0, 'SIN_CONEXION', 'No fue posible conectar con el servidor de GM_PLANTA.');
+    throw new ApiError(0, 'SIN_CONEXION', 'No fue posible conectar con el servidor de GM_PLANTA. Si estuvo inactivo, puede tardar hasta un minuto en iniciar; intente de nuevo.');
   }
   if (!res.ok) {
     let code = 'ERROR';

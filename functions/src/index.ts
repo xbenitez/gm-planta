@@ -1,5 +1,6 @@
 /**
- * Punto de entrada de Firebase Cloud Functions (2.ª generación).
+ * Punto de entrada de Firebase Cloud Functions (2.ª generación) — requiere plan Blaze.
+ * Para el plan gratuito (Spark) use server.ts + jobs.ts (ver docs/deployment-free.md).
  *
  * - `api`: Express servido en /api/** mediante rewrite de Firebase Hosting.
  * - `evaluateAlerts`: tarea programada que evalúa reglas de alerta en el servidor.
@@ -8,18 +9,12 @@
  * Alternativa JWT: THINGSBOARD_USERNAME / THINGSBOARD_PASSWORD como secretos.
  */
 import { initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
 import { createApp } from './app';
-import { loadConfig } from './config/env';
-import { FirestoreStore } from './repositories/firestoreStore';
-import { FirebaseIdentityProvider } from './services/identityProvider';
-import { ThingsboardService, type TbAuth } from './services/thingsboardService';
-import { NotConfiguredNotifier } from './services/notificationService';
+import { buildDeps } from './config/deps';
 import { runAlertEvaluation } from './services/alertService';
 import type { AppDeps } from './routes/deps';
 import { generateScheduledReports } from './scheduled/reports';
@@ -30,40 +25,16 @@ const THINGSBOARD_API_KEY = defineSecret('THINGSBOARD_API_KEY');
 
 const REGION = process.env.FUNCTIONS_REGION || 'us-central1';
 
-function tbAuth(): TbAuth {
-  let apiKey = '';
-  try {
-    apiKey = THINGSBOARD_API_KEY.value();
-  } catch {
-    apiKey = '';
-  }
-  if (apiKey && apiKey !== 'PENDIENTE') return { kind: 'apiKey', apiKey };
-  // Alternativa JWT (solo si se configuran como secretos/variables del servidor).
-  const username = process.env.THINGSBOARD_USERNAME;
-  const password = process.env.THINGSBOARD_PASSWORD;
-  if (username && password) return { kind: 'jwt', username, password };
-  return { kind: 'none' };
-}
-
 let cached: AppDeps | null = null;
 function deps(): AppDeps {
   if (cached) return cached;
-  const config = loadConfig();
-  cached = {
-    config,
-    store: new FirestoreStore(getFirestore()),
-    identity: new FirebaseIdentityProvider(getAuth()),
-    tb: new ThingsboardService({
-      baseUrl: config.thingsboardUrl,
-      auth: tbAuth(),
-      timeoutMs: config.tbTimeoutMs,
-      maxRetries: config.tbMaxRetries,
-      latestCacheTtlMs: config.latestCacheTtlMs,
-    }),
-    notifier: new NotConfiguredNotifier(),
-    now: Date.now,
-    logger,
-  };
+  let apiKey: string | undefined;
+  try {
+    apiKey = THINGSBOARD_API_KEY.value();
+  } catch {
+    apiKey = undefined;
+  }
+  cached = buildDeps({ thingsboardApiKey: apiKey, logger });
   return cached;
 }
 
