@@ -26,6 +26,6 @@ jobs:
       - run: npm --prefix tools run typecheck
       - run: npm --prefix tools test
       - name: Reglas de seguridad y protocolo del firmware (emuladores)
-        run: npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-gm-planta 'npm --prefix tools exec vitest run test/emulator'
+        run: npx --yes firebase-tools@14 emulators:exec --only firestore,auth --project demo-gm-planta 'cd tools && npm run test:emu'
       - run: npm --prefix frontend run typecheck
       - run: npm --prefix frontend test

@@ -6,11 +6,14 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "test:rules": "firebase emulators:exec --only firestore,auth --project demo-gm-planta --config ../firebase.json 'vitest run test/emulator'",
+    "test:rules": "firebase emulators:exec --only firestore,auth --project demo-gm-planta --config ../firebase.json 'npm run test:emu'",
     "job": "tsx src/jobs.ts",
-    "seed": "tsx src/seed.ts"
+    "seed": "tsx src/seed.ts",
+    "test:emu": "vitest run test/emulator"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "firebase-admin": "^13.4.0"
   },
