@@ -45,7 +45,15 @@ export function DeviceDetailPage() {
   );
 
   if (ov.loading && !current) return <LoadingState />;
-  if (ov.error && !current) return <ErrorState error={ov.error} onRetry={ov.reload} />;
+  if (ov.error && !current)
+    return (
+      <div className="space-y-4">
+        <Link to="/monitores" className="inline-flex items-center gap-1 text-sm text-muted hover:text-text">
+          <ArrowLeft className="size-4" /> Volver a Monitores
+        </Link>
+        <ErrorState error={ov.error} onRetry={ov.reload} />
+      </div>
+    );
   if (!current) return null;
   const { device: d, latest, lastTs, freshness, error } = current;
 
@@ -79,7 +87,12 @@ export function DeviceDetailPage() {
       {d.sensors.some((s) => s.visible) && (
         <div>
           <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-muted">Dashboard</h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {freshness === 'ATRASADO' && lastTs && (
+            <p className="mb-3 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">
+              Sin datos nuevos desde {formatDateTime(lastTs)} ({formatRelative(lastTs)}). Los valores mostrados son de la última medición recibida, no son actuales.
+            </p>
+          )}
+          <div className={`grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 ${freshness === 'ATRASADO' ? 'opacity-60' : ''}`}>
             {d.sensors
               .filter((s) => s.visible)
               .map((s) => (

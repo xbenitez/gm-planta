@@ -1,0 +1,38 @@
+# Datos FICTICIOS para revisar la plataforma (Actions → "Datos ficticios (DEMO)" → Run workflow).
+# "cargar": crea la organización "DEMO · Datos ficticios" con 2 plantas, 4 dispositivos, 14 días de histórico,
+#           usuarios de cada nivel (alias +demo-... de SUPERADMIN_EMAIL), reglas y eventos de alerta.
+# "borrar": elimina TODO lo DEMO (no toca MONITOR#1/2/3 reales ni sus datos).
+name: Datos ficticios (DEMO)
+
+on:
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: 'cargar o borrar'
+        required: true
+        default: cargar
+        type: choice
+        options: [cargar, borrar]
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - run: npm ci --prefix tools
+      - name: ${{ inputs.accion }} datos ficticios
+        run: |
+          if [ "${{ inputs.accion }}" = "cargar" ]; then
+            npm --prefix tools run demo -- cargar --users-base-email "$SUPERADMIN_EMAIL"
+          else
+            npm --prefix tools run demo -- borrar
+          fi
+        env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'gmplanta' }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPERADMIN_EMAIL: ${{ secrets.SUPERADMIN_EMAIL }}

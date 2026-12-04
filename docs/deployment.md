@@ -44,6 +44,17 @@ Para un equipo nuevo: **Agregar dispositivo** (ID + variables) → **Generar tok
 
 **Actions → Alertas programadas** corre cada 15 minutos (requiere `FIREBASE_SERVICE_ACCOUNT`). Las reglas se crean en la plataforma (**Alertas → Nueva regla**). No hay umbrales por defecto: definirlos requiere validación técnica.
 
+## 6. Datos ficticios para revisar la plataforma (opcional)
+
+**Actions → Datos ficticios (DEMO) → Run workflow → `cargar`** crea la organización «DEMO · Datos ficticios» con:
+
+- 2 plantas, 4 dispositivos (`demo-monitor-1..4`, copias de las variables reales): dos «En línea», uno «Sin conexión reciente» y uno «Sin credencial».
+- 14 días de histórico sintético; mientras existan, la tarea de alertas añade una lectura ficticia cada 15 min a los dos primeros.
+- Un usuario por nivel con el alias `+demo-...` del correo del superadministrador (por ejemplo `nombre+demo-operador@gmail.com`). Cada uno define su contraseña con «¿Olvidó su contraseña?»; en Gmail el correo llega al mismo buzón.
+- Reglas y eventos de alerta de ejemplo (umbrales **ficticios**, sin validación técnica).
+
+**`borrar`** elimina todo lo DEMO (organización, plantas, dispositivos, histórico, usuarios, reglas, eventos, reportes y auditoría DEMO). No toca MONITOR#1/2/3 ni sus datos.
+
 ## Desarrollo local
 
 ```bash

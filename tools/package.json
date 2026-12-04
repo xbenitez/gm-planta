@@ -9,7 +9,8 @@
     "test:rules": "firebase emulators:exec --only firestore,auth --project demo-gm-planta --config ../firebase.json 'npm run test:emu'",
     "job": "tsx src/jobs.ts",
     "seed": "tsx src/seed.ts",
-    "test:emu": "vitest run test/emulator"
+    "test:emu": "vitest run test/emulator",
+    "demo": "tsx src/demoCli.ts"
   },
   "engines": {
     "node": ">=20"

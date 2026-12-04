@@ -6,8 +6,8 @@ const LABELS: Record<string, string> = {
   fw: 'Firmware',
   rssi: 'Señal Wi-Fi (dBm)',
   ip: 'Dirección IP',
-  uptime_s: 'Encendido (s)',
-  heap: 'Memoria libre (bytes)',
+  uptime_s: 'Tiempo encendido',
+  heap: 'Memoria libre',
   chip: 'Chip ID',
   ads0_ok: 'ADS1115 0x48',
   ads1_ok: 'ADS1115 0x49',
@@ -16,7 +16,17 @@ const LABELS: Record<string, string> = {
   pending: 'Lecturas en cola',
 };
 
-const show = (v: string | number | boolean) => (typeof v === 'boolean' ? (v ? 'Sí' : 'No') : String(v));
+function duration(s: number): string {
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+}
+
+export function show(k: string, v: string | number | boolean): string {
+  if (typeof v === 'boolean') return v ? 'Sí' : 'No';
+  if (k === 'uptime_s' && typeof v === 'number') return duration(v);
+  if (k === 'heap' && typeof v === 'number') return `${(v / 1024).toFixed(1)} KB`;
+  return String(v);
+}
 
 export function AttributesCard({ device }: { device: Device }) {
   const entries = Object.entries(device.attributes ?? {}).sort(([a], [b]) => a.localeCompare(b));
@@ -31,7 +41,7 @@ export function AttributesCard({ device }: { device: Device }) {
             {entries.map(([k, v]) => (
               <div key={k}>
                 <dt className="text-xs text-muted">{LABELS[k] ?? k}</dt>
-                <dd className={`mt-0.5 font-mono text-sm ${k === 'adc_saturado' && v === true ? 'text-warn' : ''}`}>{show(v)}</dd>
+                <dd className={`mt-0.5 font-mono text-sm ${k === 'adc_saturado' && v === true ? 'text-warn' : ''}`}>{show(k, v)}</dd>
               </div>
             ))}
           </dl>

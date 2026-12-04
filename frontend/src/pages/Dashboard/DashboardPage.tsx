@@ -45,7 +45,7 @@ export function DashboardPage() {
               tone={k.devicesWithRecentData === k.registeredDevices && k.registeredDevices > 0 ? 'ok' : 'warn'}
               label="Con datos recientes"
               value={`${k.devicesWithRecentData}/${k.registeredDevices}`}
-              hint="Dentro de su ventana de reporte (no implica conexión MQTT)"
+              hint="Enviaron datos dentro de su frecuencia esperada"
             />
             <KpiCard icon={<AlertTriangle className="size-5" />} tone={k.activeAlerts ? 'danger' : 'ok'} label="Alertas activas" value={k.activeAlerts} hint="Eventos abiertos o confirmados" />
             <KpiCard icon={<Clock className="size-5" />} label="Última actualización" value={<span className="block text-base leading-snug sm:text-lg">{formatDateTime(k.lastUpdateTs)}</span>} hint={k.lastUpdateTs ? `Dato más reciente · ${formatRelative(k.lastUpdateTs)}` : 'Sin mediciones'} />

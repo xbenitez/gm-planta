@@ -268,12 +268,12 @@ export function createDemoApi(getRole: () => Role | null): GmApi {
       const summary = [];
       const errors: string[] = [];
       for (const d of devices) {
-        if (!isDemoLinked(d) || !d.sensors.length) {
+        if (!isDemoLinked(d) || !d.sensors.some((s) => s.visible)) {
           errors.push(`${d.name}: dispositivo no configurado.`);
           continue;
         }
-        const h = history(d.id, { keys: d.sensors.map((s) => s.telemetryKey), startTs: p.periodStart, endTs: p.periodEnd, agg: 'NONE' });
-        for (const s of d.sensors)
+        const h = history(d.id, { keys: d.sensors.filter((s) => s.visible).map((s) => s.telemetryKey), startTs: p.periodStart, endTs: p.periodEnd, agg: 'NONE' });
+        for (const s of d.sensors.filter((x) => x.visible))
           summary.push({ deviceId: d.id, deviceName: d.name, key: s.telemetryKey, label: s.name, unit: s.unit, calibrationStatus: s.calibrationStatus, stats: h.stats[s.telemetryKey] ?? computeStats([]) });
       }
       const report: ReportRecord = {

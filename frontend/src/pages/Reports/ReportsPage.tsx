@@ -142,7 +142,7 @@ export function ReportsPage() {
       )}
 
       <Card>
-        <CardHeader><CardTitle>Reportes generados</CardTitle><CardDescription>Los reportes automáticos diarios/semanales se programan en el servidor (ver documentación).</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Reportes generados</CardTitle><CardDescription>Historial de reportes generados desde esta pantalla. Puede volver a descargarlos en CSV o PDF desde el resultado.</CardDescription></CardHeader>
         <CardContent>
           {history.loading && <LoadingState />}
           {history.error && <ErrorState error={history.error} onRetry={history.reload} />}

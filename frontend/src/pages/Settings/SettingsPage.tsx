@@ -44,7 +44,7 @@ export function SettingsPage() {
         </Card>
       </div>
       <Card>
-        <CardHeader><CardTitle>Mis permisos</CardTitle><CardDescription>Calculados por el servidor según su nivel de acceso.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Mis permisos</CardTitle><CardDescription>Según su nivel de acceso. Las reglas de seguridad de la base de datos aplican estos mismos permisos.</CardDescription></CardHeader>
         <CardContent className="flex flex-wrap gap-1.5">
           {(me?.permissions ?? []).map((p) => <Badge key={p} variant="muted">{PERMISSION_LABELS[p as Permission] ?? p}</Badge>)}
         </CardContent>

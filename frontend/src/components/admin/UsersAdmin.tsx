@@ -121,7 +121,7 @@ export function UsersAdmin() {
                       </div>
                     </TD>
                     <TD className="text-xs text-muted">
-                      {u.memberships.map((m) => (m.installationIds === null ? 'Todas' : `${m.installationIds.length} restringida(s)`)).join(' · ') || '—'}
+                      {u.memberships.map((m) => (m.installationIds === null ? 'Todas' : m.installationIds.map((id) => insts.data?.find((i) => i.id === id)?.name ?? id).join(', ') || 'Ninguna')).join(' · ') || '—'}
                     </TD>
                     <TD><Badge variant={u.active ? 'ok' : 'muted'}>{u.active ? 'Activo' : 'Desactivado'}</Badge></TD>
                     <TD className="whitespace-nowrap text-right">

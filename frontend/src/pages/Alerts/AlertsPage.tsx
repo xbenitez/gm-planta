@@ -48,7 +48,7 @@ export function AlertsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Alertas"
-        description="Eventos, advertencias y configuración de umbrales. Las reglas se evalúan en el servidor."
+        description="Eventos, advertencias y configuración de umbrales. Las reglas se evalúan automáticamente cada ~15 minutos."
         actions={tab === 'rules' && has('alerts:configure') && <Button onClick={() => setEditing('new')} disabled={!devices.data?.length}><Plus /> Nueva regla</Button>}
       />
       <Tabs value={tab} onChange={setTab} items={[{ value: 'events', label: 'Eventos' }, { value: 'rules', label: 'Reglas de alerta' }]} />

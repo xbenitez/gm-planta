@@ -207,12 +207,12 @@ export function createLiveApi(): GmApi {
   const loadDevice = async (id: string): Promise<DeviceDoc> => {
     try {
       const s = await getDoc(doc(db(), COLLECTIONS.devices, id));
-      if (!s.exists()) throw new ApiError(404, 'NO_ENCONTRADO', 'Dispositivo no encontrado.');
+      if (!s.exists()) throw new ApiError(404, 'NO_ENCONTRADO', 'El dispositivo no existe o su usuario no tiene acceso a él.');
       return asDevice(s.id, s.data());
     } catch (e) {
       const err = translate(e);
       // Sin permiso = no existe para este usuario.
-      throw err.status === 403 ? new ApiError(404, 'NO_ENCONTRADO', 'Dispositivo no encontrado.') : err;
+      throw err.status === 403 ? new ApiError(404, 'NO_ENCONTRADO', 'El dispositivo no existe o su usuario no tiene acceso a él.') : err;
     }
   };
   const overviewOf = (d: DeviceDoc): DeviceOverview => {
@@ -354,9 +354,15 @@ export function createLiveApi(): GmApi {
       return overviewOf(await loadDevice(id));
     },
     watchLatest(id, cb, onError) {
+      // Los nombres de cliente/instalación deben estar cargados antes de mostrar el dispositivo.
+      const names = loadNames().catch(() => undefined);
       return onSnapshot(
         doc(db(), COLLECTIONS.devices, id),
-        (s) => s.exists() && cb(overviewOf(asDevice(s.id, s.data()))),
+        (s) => {
+          if (!s.exists()) return;
+          const d = asDevice(s.id, s.data());
+          void names.then(() => cb(overviewOf(d)));
+        },
         (e) => onError(translate(e)),
       );
     },
@@ -436,13 +442,15 @@ export function createLiveApi(): GmApi {
         const summary: DeviceReportSummary[] = [];
         const errors: string[] = [];
         for (const d of devices) {
-          if (!d.credentialId || !d.sensors.length) {
-            errors.push(`${d.name}: dispositivo sin token o sin variables configuradas.`);
+          // Solo variables visibles: las ocultas (p. ej. cuentas crudas del ADC) no van al reporte.
+          const sensors = d.sensors.filter((x) => x.visible);
+          if (!d.credentialId || !sensors.length) {
+            errors.push(`${d.name}: dispositivo sin token o sin variables visibles.`);
             continue;
           }
           try {
-            const h = await history(d.id, { keys: d.sensors.map((x) => x.telemetryKey), startTs: p.periodStart, endTs: p.periodEnd, agg: 'NONE' });
-            for (const x of d.sensors)
+            const h = await history(d.id, { keys: sensors.map((x) => x.telemetryKey), startTs: p.periodStart, endTs: p.periodEnd, agg: 'NONE' });
+            for (const x of sensors)
               summary.push({ deviceId: d.id, deviceName: d.name, key: x.telemetryKey, label: x.name, unit: x.unit, calibrationStatus: x.calibrationStatus, stats: h.stats[x.telemetryKey] ?? computeStats([]) });
           } catch (e) {
             errors.push(`${d.name}: ${translate(e).message}`);
